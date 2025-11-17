@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Getting Started with Create React App
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
@@ -68,3 +69,7 @@ This section has moved here: [https://facebook.github.io/create-react-app/docs/d
 ### `npm run build` fails to minify
 
 This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+=======
+# Drwaz-e-Commerce
+A responsive online shopping web app built with React (frontend) and Firebase (backend). Features include user authentication, real-time database, Firestore storage, cart system, product management, and easy deployment. Open-source on GitHub with support for contributions.  If you want a README version, tell me!
+>>>>>>> a66ccc777f13ef66b281176bca8533a314e90e26
