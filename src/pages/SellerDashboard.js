@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { productImageStorage } from '../config/supabaseStorage';
 import { useAuth } from '../context/AuthContext';
 import '../styles/SellerDashboard.scss';
 
@@ -11,6 +12,8 @@ function SellerDashboard() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState('');
 
   const [formData, setFormData] = useState({
     name: '',
@@ -19,7 +22,9 @@ function SellerDashboard() {
     oldPrice: '',
     stock: '',
     category: '',
-    images: ['']
+    imageFiles: [],
+    imagePreviews: [],
+    existingImages: []
   });
 
   useEffect(() => {
@@ -49,42 +54,66 @@ function SellerDashboard() {
     });
   };
 
-  const handleImageChange = (index, value) => {
-    const newImages = [...formData.images];
-    newImages[index] = value;
-    setFormData({
-      ...formData,
-      images: newImages
-    });
+  const handleImageSelect = (e) => {
+    const files = Array.from(e.target.files);
+    
+    // Validate files
+    const validFiles = [];
+    const previews = [];
+
+    for (let file of files) {
+      // Check file type
+      if (!file.type.startsWith('image/')) {
+        alert(`${file.name} is not an image file`);
+        continue;
+      }
+
+      // Check file size (5MB max)
+      if (file.size > 5 * 1024 * 1024) {
+        alert(`${file.name} is too large. Max size is 5MB`);
+        continue;
+      }
+
+      validFiles.push(file);
+
+      // Create preview
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        previews.push(reader.result);
+        if (previews.length === validFiles.length) {
+          setFormData(prev => ({
+            ...prev,
+            imageFiles: [...prev.imageFiles, ...validFiles],
+            imagePreviews: [...prev.imagePreviews, ...previews]
+          }));
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
-  const addImageField = () => {
-    setFormData({
-      ...formData,
-      images: [...formData.images, '']
-    });
+  const removeImagePreview = (index) => {
+    setFormData(prev => ({
+      ...prev,
+      imageFiles: prev.imageFiles.filter((_, i) => i !== index),
+      imagePreviews: prev.imagePreviews.filter((_, i) => i !== index)
+    }));
   };
 
-  const removeImageField = (index) => {
-    const newImages = formData.images.filter((_, i) => i !== index);
-    setFormData({
-      ...formData,
-      images: newImages.length > 0 ? newImages : ['']
-    });
+  const removeExistingImage = (index) => {
+    setFormData(prev => ({
+      ...prev,
+      existingImages: prev.existingImages.filter((_, i) => i !== index)
+    }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     try {
-      // Filter out empty image URLs and trim whitespace
-      const validImages = formData.images
-        .map(img => img.trim())
-        .filter(img => img !== '');
-
       // Validate at least one image
-      if (validImages.length === 0) {
-        alert('Please add at least one product image URL');
+      if (formData.imageFiles.length === 0 && formData.existingImages.length === 0) {
+        alert('Please add at least one product image');
         return;
       }
 
@@ -102,6 +131,35 @@ function SellerDashboard() {
         return;
       }
 
+      setUploading(true);
+      setUploadProgress('Uploading images...');
+
+      // Upload new images to Supabase
+      const uploadedImages = [];
+      const imagePaths = [];
+
+      for (let i = 0; i < formData.imageFiles.length; i++) {
+        const file = formData.imageFiles[i];
+        setUploadProgress(`Uploading image ${i + 1} of ${formData.imageFiles.length}...`);
+
+        const { url, path, error } = await productImageStorage.uploadImage(file);
+        
+        if (error) {
+          throw new Error(`Failed to upload ${file.name}: ${error}`);
+        }
+
+        uploadedImages.push(url);
+        imagePaths.push(path);
+      }
+
+      setUploadProgress('Saving product...');
+
+      // Combine existing images with new uploads
+      const allImages = [...formData.existingImages, ...uploadedImages];
+      const allPaths = editingProduct 
+        ? [...(editingProduct.imagePaths || []), ...imagePaths]
+        : imagePaths;
+
       const productData = {
         name: formData.name.trim(),
         description: formData.description.trim(),
@@ -109,7 +167,8 @@ function SellerDashboard() {
         oldPrice: formData.oldPrice ? parseFloat(formData.oldPrice) : null,
         stock: stock,
         category: formData.category,
-        images: validImages,
+        images: allImages,
+        imagePaths: allPaths,
         sellerId: currentUser.uid,
         updatedAt: new Date().toISOString()
       };
@@ -132,6 +191,9 @@ function SellerDashboard() {
     } catch (error) {
       console.error('Error saving product:', error);
       alert('Error saving product: ' + error.message);
+    } finally {
+      setUploading(false);
+      setUploadProgress('');
     }
   };
 
@@ -144,7 +206,9 @@ function SellerDashboard() {
       oldPrice: product.oldPrice ? product.oldPrice.toString() : '',
       stock: product.stock.toString(),
       category: product.category,
-      images: product.images && product.images.length > 0 ? product.images : ['']
+      imageFiles: [],
+      imagePreviews: [],
+      existingImages: product.images || []
     });
     setShowModal(true);
   };
@@ -152,6 +216,16 @@ function SellerDashboard() {
   const handleDelete = async (productId) => {
     if (window.confirm('Are you sure you want to delete this product?')) {
       try {
+        const product = products.find(p => p.id === productId);
+        
+        // Delete images from Supabase Storage
+        if (product.imagePaths && product.imagePaths.length > 0) {
+          for (let path of product.imagePaths) {
+            await productImageStorage.deleteImage(path);
+          }
+        }
+
+        // Delete product from Firestore
         await deleteDoc(doc(db, 'products', productId));
         alert('Product deleted successfully!');
         fetchProducts();
@@ -170,7 +244,9 @@ function SellerDashboard() {
       oldPrice: '',
       stock: '',
       category: '',
-      images: ['']
+      imageFiles: [],
+      imagePreviews: [],
+      existingImages: []
     });
     setEditingProduct(null);
   };
@@ -418,51 +494,98 @@ function SellerDashboard() {
               </div>
 
               <div className="form-group">
-                <label>Product Images (URLs) *</label>
-                {formData.images.map((image, index) => (
-                  <div key={index} className="image-input-group">
-                    <input
-                      type="url"
-                      value={image}
-                      onChange={(e) => handleImageChange(index, e.target.value)}
-                      placeholder="https://example.com/image.jpg"
-                      required={index === 0}
-                    />
-                    {formData.images.length > 1 && (
-                      <button
-                        type="button"
-                        className="btn-remove-image"
-                        onClick={() => removeImageField(index)}
-                      >
-                        ✕
-                      </button>
-                    )}
+                <label>Product Images * (Max 5MB each)</label>
+                
+                {/* Existing Images (for edit mode) */}
+                {formData.existingImages.length > 0 && (
+                  <div className="existing-images">
+                    <p className="helper-text">Current Images:</p>
+                    <div className="image-previews-grid">
+                      {formData.existingImages.map((img, index) => (
+                        <div key={`existing-${index}`} className="image-preview-item">
+                          <img src={img} alt={`Existing ${index + 1}`} />
+                          <button
+                            type="button"
+                            className="remove-preview-btn"
+                            onClick={() => removeExistingImage(index)}
+                            title="Remove"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                ))}
-                <button
-                  type="button"
-                  className="btn-add-image"
-                  onClick={addImageField}
-                >
-                  + Add Another Image
-                </button>
-                <p className="helper-text">
-                  💡 Example working URLs:
-                </p>
-                <p className="helper-text example-url">
-                  https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400
-                </p>
-                <p className="helper-text example-url">
-                  https://fakestoreapi.com/img/81fPKd-2AYL._AC_SL1500_.jpg
-                </p>
+                )}
+
+                {/* New Image Previews */}
+                {formData.imagePreviews.length > 0 && (
+                  <div className="new-images">
+                    <p className="helper-text">New Images:</p>
+                    <div className="image-previews-grid">
+                      {formData.imagePreviews.map((preview, index) => (
+                        <div key={`preview-${index}`} className="image-preview-item">
+                          <img src={preview} alt={`Preview ${index + 1}`} />
+                          <button
+                            type="button"
+                            className="remove-preview-btn"
+                            onClick={() => removeImagePreview(index)}
+                            title="Remove"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* File Upload Button */}
+                <div className="file-upload-area">
+                  <input
+                    type="file"
+                    id="image-upload"
+                    accept="image/*"
+                    multiple
+                    onChange={handleImageSelect}
+                    style={{ display: 'none' }}
+                  />
+                  <label htmlFor="image-upload" className="upload-button">
+                    📸 Choose Images
+                  </label>
+                  <p className="helper-text">
+                    Select one or multiple images (JPEG, PNG, WebP - Max 5MB each)
+                  </p>
+                </div>
               </div>
 
+              {/* Upload Progress */}
+              {uploadProgress && (
+                <div className="upload-progress-bar">
+                  <p>⏳ {uploadProgress}</p>
+                </div>
+              )}
+
               <div className="form-actions">
-                <button type="button" className="btn btn-cancel" onClick={() => setShowModal(false)}>
+                <button 
+                  type="button" 
+                  className="btn btn-cancel" 
+                  onClick={() => setShowModal(false)}
+                  disabled={uploading}
+                >
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-submit">
-                  {editingProduct ? 'Update Product' : 'Add Product'}
+                <button 
+                  type="submit" 
+                  className="btn btn-submit"
+                  disabled={uploading}
+                >
+                  {uploading 
+                    ? '⏳ Uploading...' 
+                    : editingProduct 
+                      ? 'Update Product' 
+                      : 'Add Product'
+                  }
                 </button>
               </div>
             </form>

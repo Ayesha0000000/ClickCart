@@ -40,7 +40,7 @@ function Header() {
         <div className="header-content">
           {/* Logo */}
           <Link to="/" className="logo">
-            <h1>DarazShop</h1>
+            <h1>ClickCart</h1>
           </Link>
 
           {/* Search Bar - Only show if NOT on auth pages */}
@@ -65,12 +65,22 @@ function Header() {
                 <>
                   <span className="user-name">Hi, {currentUser.email.split('@')[0]}</span>
                   
+                  {/* ✅ ADMIN PANEL LINK - ADD THIS */}
+                  {userRole === 'admin' && (
+                    <Link to="/admin" className="nav-link admin-link">
+                      <span className="admin-icon">👑</span>
+                      Admin Panel
+                    </Link>
+                  )}
+                  
+                  {/* Seller Dashboard */}
                   {userRole === 'seller' && (
                     <Link to="/seller/dashboard" className="nav-link">
                       Dashboard
                     </Link>
                   )}
                   
+                  {/* Buyer Cart */}
                   {userRole === 'buyer' && (
                     <Link to="/cart" className="nav-link cart-link">
                       <span className="cart-icon">🛒</span>

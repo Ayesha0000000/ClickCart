@@ -1,12 +1,9 @@
-// src/config/firebase.js
-// Firebase initialisation and exports for Auth & Firestore
+import { initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
 
-import { initializeApp } from "firebase/app";
-import { getAnalytics, isSupported as analyticsIsSupported } from "firebase/analytics";
-import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
-
-// Firebase config (aap ne jo values provide ki thi)
+// Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyC6iihIa_rCjobv63B2PukbN7SPMzZMcw4",
   authDomain: "competitionapp-40d92.firebaseapp.com",
@@ -17,28 +14,12 @@ const firebaseConfig = {
   measurementId: "G-99ZRPDG961"
 };
 
-// Initialize Firebase app
+// Initialize Firebase
 const app = initializeApp(firebaseConfig);
 
-// Initialize Analytics only if supported (prevents errors in some environments)
-let analytics = null;
-analyticsIsSupported()
-  .then((supported) => {
-    if (supported) {
-      try {
-        analytics = getAnalytics(app);
-      } catch (e) {
-        console.warn("Firebase analytics init failed:", e);
-      }
-    }
-  })
-  .catch(() => {
-    // ignore analytics support check errors
-  });
-
-// Initialize Auth and Firestore and export them
+// Initialize Firebase services
 export const auth = getAuth(app);
 export const db = getFirestore(app);
+export const storage = getStorage(app);
 
-export { app, analytics };
 export default app;

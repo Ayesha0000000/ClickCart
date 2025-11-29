@@ -1,7 +1,7 @@
 // src/pages/ProductDetail.js
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, collection, addDoc, query, where, orderBy, onSnapshot, getDocs } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -19,9 +19,49 @@ function ProductDetail() {
   const [quantity, setQuantity] = useState(1);
   const [seller, setSeller] = useState(null);
 
+  // Chat states
+  const [showChat, setShowChat] = useState(false);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [newMessage, setNewMessage] = useState('');
+
+  // Review states
+  const [reviews, setReviews] = useState([]);
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [reviewData, setReviewData] = useState({
+    rating: 5,
+    comment: ''
+  });
+
   useEffect(() => {
     fetchProduct();
   }, [id]);
+
+  useEffect(() => {
+    if (product) {
+      fetchReviews();
+    }
+  }, [product]);
+
+  // Fetch chat messages when chat is opened
+  useEffect(() => {
+    if (showChat && currentUser && product) {
+      const chatId = [currentUser.uid, product.sellerId].sort().join('_');
+      const q = query(
+        collection(db, 'chats', chatId, 'messages'),
+        orderBy('timestamp', 'asc')
+      );
+
+      const unsubscribe = onSnapshot(q, (snapshot) => {
+        const messages = [];
+        snapshot.forEach((doc) => {
+          messages.push({ id: doc.id, ...doc.data() });
+        });
+        setChatMessages(messages);
+      });
+
+      return () => unsubscribe();
+    }
+  }, [showChat, currentUser, product]);
 
   const fetchProduct = async () => {
     try {
@@ -44,6 +84,25 @@ function ProductDetail() {
     } catch (error) {
       console.error('Error fetching product:', error);
       setLoading(false);
+    }
+  };
+
+  const fetchReviews = async () => {
+    try {
+      const q = query(
+        collection(db, 'reviews'),
+        where('productId', '==', id),
+        orderBy('createdAt', 'desc')
+      );
+      
+      const querySnapshot = await getDocs(q);
+      const reviewsData = [];
+      querySnapshot.forEach((doc) => {
+        reviewsData.push({ id: doc.id, ...doc.data() });
+      });
+      setReviews(reviewsData);
+    } catch (error) {
+      console.error('Error fetching reviews:', error);
     }
   };
 
@@ -82,7 +141,70 @@ function ProductDetail() {
       navigate('/login');
       return;
     }
-    alert('Chat feature coming soon!');
+    setShowChat(true);
+  };
+
+  const handleSendMessage = async (e) => {
+    e.preventDefault();
+    if (!newMessage.trim()) return;
+
+    try {
+      const chatId = [currentUser.uid, product.sellerId].sort().join('_');
+      
+      await addDoc(collection(db, 'chats', chatId, 'messages'), {
+        senderId: currentUser.uid,
+        receiverId: product.sellerId,
+        productId: product.id,
+        productName: product.name,
+        message: newMessage,
+        timestamp: new Date(),
+        isRead: false
+      });
+
+      setNewMessage('');
+    } catch (error) {
+      console.error('Error sending message:', error);
+      alert('Failed to send message');
+    }
+  };
+
+  const handleReviewSubmit = async (e) => {
+    e.preventDefault();
+
+    if (!currentUser) {
+      navigate('/login');
+      return;
+    }
+
+    if (userRole !== 'buyer') {
+      alert('Only buyers can submit reviews!');
+      return;
+    }
+
+    try {
+      // Check if user already reviewed
+      const existingReview = reviews.find(r => r.userId === currentUser.uid);
+      if (existingReview) {
+        alert('You have already reviewed this product!');
+        return;
+      }
+
+      await addDoc(collection(db, 'reviews'), {
+        productId: id,
+        userId: currentUser.uid,
+        userEmail: currentUser.email,
+        rating: reviewData.rating,
+        comment: reviewData.comment,
+        createdAt: new Date()
+      });
+
+      alert('Review submitted successfully!');
+      setShowReviewForm(false);
+      setReviewData({ rating: 5, comment: '' });
+      fetchReviews();
+    } catch (error) {
+      alert('Failed to submit review: ' + error.message);
+    }
   };
 
   const calculateDiscount = () => {
@@ -167,7 +289,9 @@ function ProductDetail() {
             {/* Rating */}
             <div className="product-rating">
               <span className="stars">⭐⭐⭐⭐⭐</span>
-              <span className="rating-text">(4.5) 234 Reviews</span>
+              <span className="rating-text">
+                ({reviews.length > 0 ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1) : '0'}) {reviews.length} Review{reviews.length !== 1 ? 's' : ''}
+              </span>
             </div>
 
             {/* Price */}
@@ -309,11 +433,128 @@ function ProductDetail() {
           </div>
         </div>
 
+        {/* Chat Section */}
+        {showChat && (
+          <div className="chat-section">
+            <div className="chat-header">
+              <h2>Chat with Seller</h2>
+              <button className="close-chat" onClick={() => setShowChat(false)}>✕</button>
+            </div>
+            
+            <div className="chat-messages">
+              {chatMessages.length === 0 ? (
+                <p className="no-messages">No messages yet. Start the conversation!</p>
+              ) : (
+                chatMessages.map((msg) => (
+                  <div 
+                    key={msg.id} 
+                    className={`message ${msg.senderId === currentUser.uid ? 'sent' : 'received'}`}
+                  >
+                    <p>{msg.message}</p>
+                    <span className="timestamp">
+                      {msg.timestamp?.toDate().toLocaleTimeString()}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <form onSubmit={handleSendMessage} className="chat-input">
+              <input
+                type="text"
+                value={newMessage}
+                onChange={(e) => setNewMessage(e.target.value)}
+                placeholder="Type your message..."
+                required
+              />
+              <button type="submit">Send</button>
+            </form>
+          </div>
+        )}
+
         {/* Reviews Section */}
         <div className="reviews-section">
-          <h2>Customer Reviews</h2>
-          <div className="reviews-placeholder">
-            <p>No reviews yet. Be the first to review this product!</p>
+          <div className="reviews-header">
+            <h2>Customer Reviews ({reviews.length})</h2>
+            {currentUser && userRole === 'buyer' && !reviews.find(r => r.userId === currentUser.uid) && (
+              <button 
+                className="btn btn-write-review"
+                onClick={() => setShowReviewForm(!showReviewForm)}
+              >
+                Write a Review
+              </button>
+            )}
+          </div>
+
+          {/* Review Form */}
+          {showReviewForm && (
+            <form onSubmit={handleReviewSubmit} className="review-form">
+              <div className="form-group">
+                <label>Rating</label>
+                <div className="star-rating">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <span
+                      key={star}
+                      className={`star ${star <= reviewData.rating ? 'active' : ''}`}
+                      onClick={() => setReviewData({ ...reviewData, rating: star })}
+                    >
+                      ★
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label>Your Review</label>
+                <textarea
+                  value={reviewData.comment}
+                  onChange={(e) => setReviewData({ ...reviewData, comment: e.target.value })}
+                  placeholder="Share your experience with this product..."
+                  required
+                  rows="4"
+                ></textarea>
+              </div>
+
+              <div className="form-actions">
+                <button type="button" className="btn-cancel" onClick={() => setShowReviewForm(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn-submit">
+                  Submit Review
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Reviews List */}
+          <div className="reviews-list">
+            {reviews.length === 0 ? (
+              <div className="reviews-placeholder">
+                <p>No reviews yet. Be the first to review this product!</p>
+              </div>
+            ) : (
+              reviews.map((review) => (
+                <div key={review.id} className="review-item">
+                  <div className="review-header">
+                    <div className="reviewer-info">
+                      <div className="reviewer-avatar">
+                        {review.userEmail?.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <h4>{review.userEmail?.split('@')[0]}</h4>
+                        <div className="review-stars">
+                          {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="review-date">
+                      {review.createdAt?.toDate().toLocaleDateString()}
+                    </span>
+                  </div>
+                  <p className="review-comment">{review.comment}</p>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>

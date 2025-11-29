@@ -8,7 +8,7 @@ function Footer() {
       <div className="container">
         <div className="footer-content">
           <div className="footer-section">
-            <h3>About DarazShop</h3>
+            <h3>About ShoppingMart</h3>
             <p>Your trusted online marketplace for quality products at great prices.</p>
           </div>
 
@@ -41,7 +41,7 @@ function Footer() {
         </div>
 
         <div className="footer-bottom">
-          <p>&copy; 2025 DarazShop. All rights reserved.</p>
+          <p>&copy; 2025 ShoppingMart. All rights reserved.</p>
         </div>
       </div>
     </footer>

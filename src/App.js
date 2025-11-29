@@ -7,6 +7,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Header from './components/Header';
 import Footer from './components/Footer';
 
+
 // Pages
 import Home from './pages/Home';
 import Register from './pages/Register';
@@ -34,6 +35,7 @@ function App() {
                 <Route path="/login" element={<Login />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/product/:id" element={<ProductDetail />} />
+                
 
                 {/* Protected Buyer Routes */}
                 <Route 

@@ -564,3 +564,101 @@
     word-break: break-all;
   }
 }
+// Image upload styles
+.file-upload-area {
+  margin-top: 15px;
+  text-align: center;
+  padding: 20px;
+  border: 2px dashed #ddd;
+  border-radius: 8px;
+  background: #f9f9f9;
+  
+  &:hover {
+    border-color: #ff6f00;
+    background: #fff8f0;
+  }
+}
+
+.upload-button {
+  display: inline-block;
+  padding: 12px 24px;
+  background: #ff6f00;
+  color: white;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: background 0.3s;
+  
+  &:hover {
+    background: #e65100;
+  }
+}
+
+.image-previews-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.image-preview-item {
+  position: relative;
+  width: 100%;
+  padding-top: 100%;
+  border: 2px solid #ddd;
+  border-radius: 8px;
+  overflow: hidden;
+  
+  img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.remove-preview-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: rgba(255, 0, 0, 0.8);
+  color: white;
+  border: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  
+  &:hover {
+    background: rgba(255, 0, 0, 1);
+  }
+}
+
+.existing-images,
+.new-images {
+  margin-bottom: 15px;
+}
+
+.upload-progress-bar {
+  background: #e3f2fd;
+  padding: 12px;
+  border-radius: 6px;
+  text-align: center;
+  margin-bottom: 15px;
+  
+  p {
+    margin: 0;
+    color: #1976d2;
+    font-weight: 600;
+  }
+}
+
+.helper-text {
+  font-size: 13px;
+  color: #666;
+  margin: 8px 0;
+}
